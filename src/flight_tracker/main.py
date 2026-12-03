@@ -50,6 +50,13 @@ def load_config(config_path: Path) -> TrackerConfig:
         )
         for item in (raw.get("flights") or [])
     ]
+    for f in flights:
+        if not f.date.strip():
+            logger.warning(
+                "Flight %s has no 'date' set; using 'auto' (nearest/live flight). "
+                "Set date: 'YYYY-MM-DD' in flights.yaml to target a specific day.",
+                f.normalized_flight_number,
+            )
     return TrackerConfig(
         poll_interval_seconds=max(30, int(raw.get("poll_interval_seconds", 120))),
         inflight_checkin_minutes=int(raw.get("inflight_checkin_minutes", 30)),

@@ -142,7 +142,7 @@ class FlightSnapshot:
             return "—"
         tz = timezone(timedelta(seconds=offset_sec))
         dt = datetime.fromtimestamp(ts, tz)
-        return f"{dt.strftime('%H:%M')} {abbr}"
+        return f"{dt.strftime('%d %b, %H:%M')} {abbr}"
 
     @staticmethod
     def format_duration(minutes: int | None) -> str:
