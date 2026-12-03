@@ -209,6 +209,18 @@ def evaluate_update(
             else:
                 highlights.append("Flight status changed to delayed.")
 
+    # 1b. Route / airport change (e.g. origin or destination airport switched)
+    if prev.origin_iata and curr.origin_iata and prev.origin_iata != curr.origin_iata:
+        highlights.append(f"Departure airport changed: {prev.origin_iata} → {curr.origin_iata}")
+        if primary_kind is None:
+            primary_kind = "status"
+            header = "⚠️ Route / Airport Changed"
+    if prev.dest_iata and curr.dest_iata and prev.dest_iata != curr.dest_iata:
+        highlights.append(f"Destination airport changed: {prev.dest_iata} → {curr.dest_iata}")
+        if primary_kind is None:
+            primary_kind = "status"
+            header = "⚠️ Route / Airport Changed"
+
     # 2. Gate / Terminal / Baggage changes
     gate_changes = _detect_facility_changes(prev, curr)
     if gate_changes:

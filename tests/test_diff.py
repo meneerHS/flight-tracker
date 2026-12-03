@@ -199,3 +199,17 @@ def test_country_border_crossing_alerts_and_ignores_international_waters() -> No
     assert "Entered Romania" in alerts[0].title
     assert "Flying over:" in alerts[0].message_html
     assert rec.last_country == "Romania"
+
+
+def test_airport_route_change_triggers_alert() -> None:
+    cfg = _base_config()
+    now = 1796055000
+    snap1 = _snap(origin_iata="LHR", dest_iata="ISB")
+    _, rec1 = evaluate_update(None, snap1, cfg, now_ts=now)
+
+    snap2 = _snap(origin_iata="LHR", dest_iata="PEW")
+    alerts, _ = evaluate_update(rec1, snap2, cfg, now_ts=now + 120)
+    assert len(alerts) == 1
+    assert alerts[0].kind == "status"
+    assert "Route / Airport Changed" in alerts[0].title
+    assert "ISB → PEW" in alerts[0].message_html

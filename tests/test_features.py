@@ -156,3 +156,56 @@ def test_render_flight_map_produces_png_and_handles_missing_coords() -> None:
     no_coords = FlightSnapshot(key="X@1", label="X", flight_number="X1")
     assert render_flight_map(no_coords, client=mock_client) is None
     _TILE_CACHE.clear()
+
+
+def test_fr24_clickhandler_detects_landing_from_ground_telemetry() -> None:
+    provider = FR24Provider()
+    payload = {
+        "identification": {
+            "id": "42d12345",
+            "callsign": "WUK5365",
+            "number": {"default": "W95365"},
+        },
+        "status": {
+            "live": True,
+            "text": "Estimated- 18:29",
+            "generic": {"status": {"text": "estimated"}},
+        },
+        "aircraft": {"hex": "4077aa", "registration": "G-WUKZ", "model": {"text": "Airbus A321"}},
+        "airport": {
+            "origin": {
+                "code": {"iata": "LTN"},
+                "name": "London Luton Airport",
+                "position": {"latitude": 51.8747, "longitude": -0.3683},
+                "timezone": {"offset": 0, "abbr": "GMT"},
+                "info": {},
+            },
+            "destination": {
+                "code": {"iata": "SVQ"},
+                "name": "Seville Airport",
+                "position": {"latitude": 37.418, "longitude": -5.893},
+                "timezone": {"offset": 3600, "abbr": "CET"},
+                "info": {},
+            },
+        },
+        "time": {
+            "scheduled": {"departure": 1796309640, "arrival": 1796319900},
+            "real": {"departure": 1796310420, "arrival": None},
+            "estimated": {"departure": None, "arrival": 1796318985},
+        },
+        "trail": [
+            {"lat": 37.4178, "lng": -5.9212, "alt": 0, "spd": 117, "hd": 90},
+        ],
+    }
+
+    cfg = FlightConfig(flight_number="W95365", callsign="WUK5365")
+    snap = provider._snapshot_from_clickhandler(cfg, "42d12345", payload)
+
+    assert snap is not None
+    assert snap.phase == "landed"
+    assert snap.is_live is False
+    assert snap.progress_pct == 100
+    assert snap.remaining_km == 0
+    assert snap.actual_arr is not None
+    assert "Landed" in snap.status_text
+    provider.close()

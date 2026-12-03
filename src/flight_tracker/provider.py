@@ -474,6 +474,24 @@ class FR24Provider:
             arr_ts=actual_arr or estimated_arr or scheduled_arr,
         )
 
+        # FR24 often lags several minutes before flipping status.live / actual_arr
+        # after touchdown; detect on-ground at destination from telemetry.
+        if (
+            phase == "airborne"
+            and altitude_ft is not None
+            and altitude_ft <= 0
+            and remaining_km is not None
+            and remaining_km <= 10
+            and (actual_dep is not None or (progress_pct is not None and progress_pct >= 90))
+        ):
+            phase = "landed"
+            is_live = False
+            actual_arr = actual_arr or int(datetime.now(timezone.utc).timestamp())
+            progress_pct = 100
+            remaining_km = 0
+            if not status_text or "landed" not in status_text.lower():
+                status_text = "Landed (telemetry)"
+
         orig_info = origin.get("info") or {}
         dest_info = dest.get("info") or {}
         orig_tz = origin.get("timezone") or {}
