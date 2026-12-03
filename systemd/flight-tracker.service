@@ -1,0 +1,15 @@
+[Unit]
+Description=Personal Flight Tracker (Telegram Bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/haroon-sadiq/projects/Flight Tracker
+ExecStart="/home/haroon-sadiq/projects/Flight Tracker/.venv/bin/flight-tracker"
+Restart=on-failure
+RestartSec=15
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
