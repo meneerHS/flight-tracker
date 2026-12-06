@@ -213,3 +213,33 @@ def test_airport_route_change_triggers_alert() -> None:
     assert alerts[0].kind == "status"
     assert "Route / Airport Changed" in alerts[0].title
     assert "ISB → PEW" in alerts[0].message_html
+
+
+def test_travel_day_preflight_periodic_checkins() -> None:
+    cfg = _base_config()
+    # scheduled_dep in _snap() is 1796061600 (2026-11-30 18:00:00 UTC)
+    day_before = 1796061600 - 24 * 3600
+    snap_before = _snap(phase="scheduled")
+    _, rec = evaluate_update(None, snap_before, cfg, now_ts=day_before)
+    assert rec.last_checkin_at == 0
+
+    # Day before travel: even after 60 min, no periodic pre-flight check-in
+    alerts, rec = evaluate_update(rec, snap_before, cfg, now_ts=day_before + 3600)
+    assert alerts == []
+
+    # On the day of travel (2026-11-30 12:00:00 UTC): periodic check-ins start!
+    travel_day = 1796061600 - 6 * 3600
+    alerts, rec = evaluate_update(rec, snap_before, cfg, now_ts=travel_day)
+    assert len(alerts) == 1
+    assert alerts[0].kind == "checkin"
+    assert "Pre-Flight Update" in alerts[0].title
+
+    # 10 min later (< 30m): no check-in
+    alerts, rec = evaluate_update(rec, snap_before, cfg, now_ts=travel_day + 600)
+    assert alerts == []
+
+    # 30 min later (>= 30m): next pre-flight check-in fires
+    alerts, _ = evaluate_update(rec, snap_before, cfg, now_ts=travel_day + 1800)
+    assert len(alerts) == 1
+    assert alerts[0].kind == "checkin"
+    assert "Pre-Flight Update" in alerts[0].title

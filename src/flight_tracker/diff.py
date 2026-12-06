@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 from .models import FlightSnapshot, TrackerConfig
 from .state import FlightRecord
@@ -24,6 +25,14 @@ def _country_flag(code: str | None) -> str:
     if code and len(code) == 2 and code.isalpha():
         return "".join(chr(0x1F1E6 + ord(c) - ord("A")) for c in code.upper())
     return "🌍"
+
+
+def _is_travel_day(snap: FlightSnapshot, now_ts: int) -> bool:
+    dep_ts = snap.best_dep_ts
+    if not dep_ts:
+        return False
+    tz = timezone(timedelta(seconds=snap.origin_tz_offset))
+    return datetime.fromtimestamp(now_ts, tz).date() >= datetime.fromtimestamp(dep_ts, tz).date()
 
 
 def _progress_bar(pct: int | None) -> str:
@@ -152,9 +161,12 @@ def evaluate_update(
         )
         landed_at = (curr.actual_arr or now_ts) if curr.phase == "landed" else None
         completed = bool(landed_at and (now_ts - landed_at) >= POST_LANDING_GRACE_SECONDS)
+        is_active_checkin = curr.phase == "airborne" or (
+            curr.phase in ("scheduled", "delayed") and _is_travel_day(curr, now_ts)
+        )
         record = FlightRecord(
             snapshot=curr,
-            last_checkin_at=now_ts if curr.phase == "airborne" else 0,
+            last_checkin_at=now_ts if is_active_checkin else 0,
             approaching_sent=(
                 curr.phase == "airborne"
                 and (curr.remaining_minutes(now_ts) or 9999) <= config.approaching_minutes
@@ -278,6 +290,9 @@ def evaluate_update(
             header = f"{flag} Entered {curr.country}"
 
     # Emit consolidated event alert if anything significant changed
+    is_active_checkin = curr.phase == "airborne" or (
+        curr.phase in ("scheduled", "delayed") and _is_travel_day(curr, now_ts)
+    )
     if primary_kind and header:
         alerts.append(
             Alert(
@@ -286,14 +301,14 @@ def evaluate_update(
                 message_html=format_snapshot_card(curr, header, highlights=highlights, now_ts=now_ts),
             )
         )
-        if curr.phase == "airborne":
+        if is_active_checkin:
             record.last_checkin_at = now_ts
-    # 5. Periodic in-flight check-in (only if no other alert already fired this cycle)
-    elif curr.phase == "airborne" and config.inflight_checkin_minutes > 0:
+    # 5. Periodic check-in (in-flight or on travel day before departure; skipped if another alert fired)
+    elif is_active_checkin and config.inflight_checkin_minutes > 0:
         elapsed = now_ts - record.last_checkin_at
         if elapsed >= config.inflight_checkin_minutes * 60:
             record.last_checkin_at = now_ts
-            checkin_header = "✈️ In-Flight Update"
+            checkin_header = "✈️ In-Flight Update" if curr.phase == "airborne" else "🛫 Pre-Flight Update"
             alerts.append(
                 Alert(
                     kind="checkin",
